@@ -13,7 +13,6 @@ internal sealed class MainForm : Form
     private readonly DataGridView input = CreateGrid();
     private readonly DataGridView comparison = CreateGrid();
     private readonly FitPlot plot = new() { Dock = DockStyle.Fill };
-    private readonly Button calculate = new() { Text = "Рассчитать", AutoSize = true };
     private readonly Label status = CreateLabel("", Color.DimGray);
     private readonly Label formula = CreateLabel("", Ink, bold: true);
     private readonly Label coefficients = CreateLabel("", Ink);
@@ -52,8 +51,6 @@ internal sealed class MainForm : Form
         Controls.Add(root);
         Controls.Add(menu);
 
-        AcceptButton = calculate;
-        calculate.Click += (_, _) => Calculate();
         input.CellValueChanged += (_, _) => InvalidateResult();
         input.RowsRemoved += (_, _) => InvalidateResult();
         comparison.CurrentCellChanged += (_, _) => ShowSelectedFit();
@@ -82,11 +79,6 @@ internal sealed class MainForm : Form
         panel.Controls.Add(input, 0, 1);
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty };
-        calculate.BackColor = Accent;
-        calculate.ForeColor = Color.White;
-        calculate.FlatStyle = FlatStyle.Flat;
-        calculate.FlatAppearance.BorderSize = 0;
-        actions.Controls.Add(calculate);
         actions.Controls.Add(CreateButton("Пример", (_, _) => LoadSample()));
         actions.Controls.Add(CreateButton("Удалить строку", (_, _) => RemoveCurrentRow()));
         panel.Controls.Add(actions, 0, 2);
