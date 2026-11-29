@@ -1,0 +1,123 @@
+namespace PopulationFit;
+
+internal readonly record struct Observation(int Year, long Population);
+
+internal enum ModelKind
+{
+    Linear,
+    Quadratic,
+    Hyperbolic
+}
+
+internal sealed record Fit(
+    ModelKind Kind, int FirstYear, double A, double B, double? C,
+    double? R2, double? AdjustedR2, double Rmse, Func<double, double> Predict)
+{
+    public string Name => Kind switch
+    {
+        ModelKind.Linear => "Линейная",
+        ModelKind.Quadratic => "Квадратичная",
+        ModelKind.Hyperbolic => "Гиперболическая",
+        _ => throw new ArgumentOutOfRangeException(nameof(Kind))
+    };
+}
+
+internal static class LeastSquares
+{
+    public static Fit[] FitModels(IReadOnlyList<Observation> observations)
+    {
+        Fit[] fits =
+        [
+            FitModel(observations, ModelKind.Linear),
+            FitModel(observations, ModelKind.Hyperbolic)
+        ];
+
+        // Для скорректированного R² нужно больше наблюдений, чем коэффициентов.
+        if (observations.Count >= 4)
+            fits = [.. fits, FitModel(observations, ModelKind.Quadratic)];
+
+        return fits;
+    }
+
+    public static Fit SelectBest(IReadOnlyList<Fit> fits)
+    {
+        Fit best = fits[0];
+        foreach (Fit fit in fits)
+        {
+            double score = fit.AdjustedR2 ?? fit.R2 ?? 0;
+            double bestScore = best.AdjustedR2 ?? best.R2 ?? 0;
+            if (score > bestScore + 1e-12)
+                best = fit;
+        }
+
+        return best;
+    }
+
+    private static Fit FitModel(IReadOnlyList<Observation> observations, ModelKind kind)
+    {
+        int firstYear = observations.Min(point => point.Year);
+        bool hyperbolic = kind == ModelKind.Hyperbolic;
+        bool quadratic = kind == ModelKind.Quadratic;
+
+        // Центрируем обратную величину относительно первого года.
+        // Разность записана без вычитания близких значений.
+        double Basis(double year) => hyperbolic
+            ? (firstYear - year) / (firstYear * year)
+            : year - firstYear;
+
+        long baseline = observations[0].Population;
+        double[] y = observations.Select(point => (double)(point.Population - baseline)).ToArray();
+        double[] x = observations.Select(point => Basis(point.Year)).ToArray();
+        double meanX = x.Average();
+        double meanY = y.Average();
+        double[] centeredX = x.Select(value => value - meanX).ToArray();
+        double[] centeredY = y.Select(value => value - meanY).ToArray();
+        double sumX2 = Dot(centeredX, centeredX);
+        double linear = Dot(centeredX, centeredY) / sumX2;
+
+        double meanSquare = 0;
+        double squareSlope = 0;
+        double c = 0;
+        if (quadratic)
+        {
+            double[] squares = centeredX.Select(value => value * value).ToArray();
+            meanSquare = squares.Average();
+            squareSlope = Dot(centeredX, squares) / sumX2;
+            // Убираем из квадратичного члена проекции на константу и линейный член.
+            double[] orthogonal = centeredX.Select((value, i) =>
+                squares[i] - meanSquare - squareSlope * value).ToArray();
+            c = Dot(orthogonal, centeredY) / Dot(orthogonal, orthogonal);
+        }
+
+        double PredictChange(double year)
+        {
+            double z = Basis(year) - meanX;
+            return meanY + linear * z + c * (z * z - meanSquare - squareSlope * z);
+        }
+
+        double b = linear - c * (2 * meanX + squareSlope);
+        double a = baseline + PredictChange(firstYear);
+        if (hyperbolic)
+            a -= b / firstYear;
+
+        double sse = observations.Select((point, i) => y[i] - PredictChange(point.Year))
+            .Sum(error => error * error);
+        double sst = Dot(centeredY, centeredY);
+        double? r2 = sst > 0 ? 1 - sse / sst : null;
+        int degreesOfFreedom = observations.Count - (quadratic ? 3 : 2);
+        double? adjusted = degreesOfFreedom > 0 && sst > 0
+            ? 1 - (sse / degreesOfFreedom) / (sst / (observations.Count - 1))
+            : null;
+
+        return new Fit(kind, firstYear, a, b, quadratic ? c : null, r2, adjusted,
+            Math.Sqrt(sse / observations.Count), year => baseline + PredictChange(year));
+    }
+
+    private static double Dot(double[] left, double[] right)
+    {
+        double sum = 0;
+        for (int i = 0; i < left.Length; i++)
+            sum += left[i] * right[i];
+        return sum;
+    }
+}
