@@ -9,6 +9,13 @@ internal sealed class FitPlot : Control, IMessageFilter
     public static readonly Color CurveColor = Color.FromArgb(0, 120, 215);
     public static readonly Color PointColor = Color.FromArgb(166, 77, 16);
     public static readonly Color ForecastColor = Color.FromArgb(104, 62, 146);
+    public static Color ColorFor(ModelKind kind) => kind switch
+    {
+        ModelKind.Linear => CurveColor,
+        ModelKind.Quadratic => Color.FromArgb(0, 126, 78),
+        ModelKind.Cubic => Color.FromArgb(184, 44, 79),
+        _ => Color.FromArgb(85, 85, 85)
+    };
     private static readonly Color LabelColor = Color.FromArgb(65, 73, 81);
     private const int CurveSegments = 240;
     private const int MouseWheelMessage = 0x020A;
@@ -18,6 +25,7 @@ internal sealed class FitPlot : Control, IMessageFilter
 
     private IReadOnlyList<Observation> observations = [];
     private Fit? fit;
+    private Fit[] visibleFits = [];
     private double minYear;
     private double maxYear;
     private double minPopulation;
@@ -41,15 +49,16 @@ internal sealed class FitPlot : Control, IMessageFilter
     {
         observations = points;
         fit = null;
-        ShowFit(model);
+        ShowFit(model, []);
     }
 
-    public void ShowFit(Fit? model)
+    public void ShowFit(Fit? model, Fit[] curves)
     {
-        if (fit == model && model is not null)
+        if (model is not null && fit == model && visibleFits.SequenceEqual(curves))
             return;
 
         fit = model;
+        visibleFits = curves;
         if (model is not null)
         {
             double firstYear = model.FirstYear;
@@ -60,11 +69,15 @@ internal sealed class FitPlot : Control, IMessageFilter
 
             double low = observations.Min(point => (double)point.Population);
             double high = observations.Max(point => (double)point.Population);
-            for (int i = 0; i <= CurveSegments; i++)
+            foreach (Fit curve in curves)
             {
-                double prediction = model.Predict(firstYear + yearSpan * i / CurveSegments);
-                low = Math.Min(low, prediction);
-                high = Math.Max(high, prediction);
+                int endYear = curve == model ? curve.ForecastYear : curve.LastYear;
+                for (int i = 0; i <= CurveSegments; i++)
+                {
+                    double prediction = curve.Predict(firstYear + (endYear - firstYear) * i / CurveSegments);
+                    low = Math.Min(low, prediction);
+                    high = Math.Max(high, prediction);
+                }
             }
 
             double padding = high == low ? Math.Abs(high) * 0.05 : (high - low) * 0.07;
@@ -207,7 +220,6 @@ internal sealed class FitPlot : Control, IMessageFilter
         using var textBrush = new SolidBrush(LabelColor);
         using var dotBrush = new SolidBrush(PointColor);
         float scale = DeviceDpi / 96f;
-        using var curvePen = new Pen(CurveColor, 2.3f * scale);
 
         if (fit is null)
         {
@@ -258,11 +270,19 @@ internal sealed class FitPlot : Control, IMessageFilter
         GraphicsState state = graphics.Save();
         graphics.SetClip(area);
         Fit model = fit;
-        using var forecastPen = new Pen(ForecastColor, 2.3f * scale) { DashStyle = DashStyle.Dash };
-        DrawCurve(curvePen, model.FirstYear, model.LastYear);
-        DrawCurve(forecastPen, model.LastYear, model.ForecastYear);
+        foreach (Fit curve in visibleFits)
+        {
+            using var pen = new Pen(ColorFor(curve.Kind), 2.3f * scale);
+            pen.DashStyle = curve.Kind switch
+            {
+                ModelKind.Quadratic => DashStyle.Dash,
+                ModelKind.Cubic => DashStyle.Dot,
+                _ => DashStyle.Solid
+            };
+            DrawCurve(curve, pen, curve.FirstYear, curve.LastYear);
+        }
 
-        void DrawCurve(Pen pen, int startYear, int endYear)
+        void DrawCurve(Fit curveFit, Pen pen, int startYear, int endYear)
         {
             double from = Math.Max(left, startYear);
             double to = Math.Min(left + rangeX, endYear);
@@ -273,7 +293,7 @@ internal sealed class FitPlot : Control, IMessageFilter
             for (int i = 0; i <= CurveSegments; i++)
             {
                 double year = from + (to - from) * i / CurveSegments;
-                curve[i] = new PointF(X(year), Y(model.Predict(year)));
+                curve[i] = new PointF(X(year), Y(curveFit.Predict(year)));
             }
             graphics.DrawLines(pen, curve);
         }
@@ -285,17 +305,22 @@ internal sealed class FitPlot : Control, IMessageFilter
                 radius * 2, radius * 2);
         }
 
-        using var forecastBrush = new SolidBrush(ForecastColor);
-        float forecastX = X(model.ForecastYear);
-        float forecastY = Y(model.ForecastPopulation);
-        float marker = 6 * scale;
-        graphics.FillPolygon(forecastBrush,
-        [
-            new PointF(forecastX, forecastY - marker),
-            new PointF(forecastX + marker, forecastY),
-            new PointF(forecastX, forecastY + marker),
-            new PointF(forecastX - marker, forecastY)
-        ]);
+        if (visibleFits.Contains(model))
+        {
+            using var forecastPen = new Pen(ForecastColor, 2.3f * scale) { DashStyle = DashStyle.Dash };
+            DrawCurve(model, forecastPen, model.LastYear, model.ForecastYear);
+            using var forecastBrush = new SolidBrush(ForecastColor);
+            float forecastX = X(model.ForecastYear);
+            float forecastY = Y(model.ForecastPopulation);
+            float marker = 6 * scale;
+            graphics.FillPolygon(forecastBrush,
+            [
+                new PointF(forecastX, forecastY - marker),
+                new PointF(forecastX + marker, forecastY),
+                new PointF(forecastX, forecastY + marker),
+                new PointF(forecastX - marker, forecastY)
+            ]);
+        }
 
         graphics.Restore(state);
         graphics.DrawRectangle(axisPen, area.X, area.Y, area.Width, area.Height);
