@@ -13,9 +13,9 @@ internal sealed class MainForm : Form
     private readonly DataGridView comparison = CreateGrid();
     private readonly FitPlot plot = new() { Dock = DockStyle.Fill };
     private readonly Label status = CreateLabel("", Color.DimGray);
-    private readonly Label formula = CreateLabel("", Ink, bold: true);
-    private readonly Label coefficients = CreateLabel("", Ink);
-    private readonly Label selectionNote = CreateLabel("", Color.DimGray);
+    private readonly Label formula = CreateLabel("", Ink, bold: true, fontSize: 12.5f);
+    private readonly Label coefficients = CreateLabel("", Ink, fontSize: 11.5f);
+    private readonly Label selectionNote = CreateLabel("", Color.DimGray, fontSize: 10.5f);
     private readonly Dictionary<ModelKind, CheckBox> modelVisibility = new();
     private Fit[] currentFits = [];
     private readonly Label forecast = CreateLabel("", FitPlot.ForecastColor, bold: true);
@@ -39,11 +39,11 @@ internal sealed class MainForm : Form
         MainMenuStrip = menu;
 
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(15), ColumnCount = 2, RowCount = 1 };
-        root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 423));
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 495));
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var left = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
         left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        left.RowStyles.Add(new RowStyle(SizeType.Absolute, 267));
+        left.RowStyles.Add(new RowStyle(SizeType.Absolute, 310));
         left.Controls.Add(BuildInput(), 0, 0);
         left.Controls.Add(BuildResults(), 0, 1);
         root.Controls.Add(left, 0, 0);
@@ -95,14 +95,18 @@ internal sealed class MainForm : Form
     {
         var group = CreateGroup("Результаты расчёта", new Padding(0, 12, 0, 0));
         var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
-        panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
-        panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 43));
-        panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 110));
+        panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+        panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
+        panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 129));
         panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         panel.Controls.Add(formula, 0, 0);
         panel.Controls.Add(coefficients, 0, 1);
         comparison.AccessibleName = "Таблица сравнения моделей";
         comparison.ReadOnly = true;
+        comparison.Font = new Font(Font.FontFamily, 10.5f);
+        comparison.ColumnHeadersDefaultCellStyle.Font = new Font(Font.FontFamily, 10f);
+        comparison.ColumnHeadersHeight = 30;
+        comparison.RowTemplate.Height = 31;
         comparison.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         comparison.MultiSelect = false;
         comparison.Columns.Add(CreateColumn("Модель", 40));
@@ -152,7 +156,7 @@ internal sealed class MainForm : Form
         tools.Controls.Add(zoomIn);
         tools.Controls.Add(zoomOut);
         panel.Controls.Add(tools, 0, 4);
-        panel.Controls.Add(CreateLabel("Колесо мыши меняет масштаб. Потяните график для сдвига.", Color.DimGray), 0, 5);
+        panel.Controls.Add(CreateLabel("Колесо меняет масштаб. Потяните для сдвига.", Color.DimGray), 0, 5);
         group.Controls.Add(panel);
         return group;
 
@@ -399,10 +403,10 @@ internal sealed class MainForm : Form
         Padding = new Padding(10, 9, 10, 9)
     };
 
-    private static Label CreateLabel(string text, Color color, bool bold = false) => new()
+    private static Label CreateLabel(string text, Color color, bool bold = false, float fontSize = 9.5f) => new()
     {
         Text = text, Dock = DockStyle.Fill, Margin = Padding.Empty,
-        ForeColor = color, Font = new Font("Segoe UI", 9.5f, bold ? FontStyle.Bold : FontStyle.Regular),
+        ForeColor = color, Font = new Font("Segoe UI", fontSize, bold ? FontStyle.Bold : FontStyle.Regular),
         TextAlign = ContentAlignment.MiddleLeft, UseCompatibleTextRendering = true
     };
 
