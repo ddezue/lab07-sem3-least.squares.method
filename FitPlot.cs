@@ -13,8 +13,8 @@ internal sealed class FitPlot : Control, IMessageFilter
     {
         ModelKind.Linear => CurveColor,
         ModelKind.Quadratic => Color.FromArgb(0, 126, 78),
-        ModelKind.Cubic => Color.FromArgb(184, 44, 79),
-        _ => Color.FromArgb(85, 85, 85)
+        ModelKind.Exponential => Color.FromArgb(184, 44, 79),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
     private static readonly Color LabelColor = Color.FromArgb(65, 73, 81);
     private const int CurveSegments = 240;
@@ -276,7 +276,7 @@ internal sealed class FitPlot : Control, IMessageFilter
             pen.DashStyle = curve.Kind switch
             {
                 ModelKind.Quadratic => DashStyle.Dash,
-                ModelKind.Cubic => DashStyle.Dot,
+                ModelKind.Exponential => DashStyle.Dot,
                 _ => DashStyle.Solid
             };
             DrawCurve(curve, pen, curve.FirstYear, curve.LastYear);

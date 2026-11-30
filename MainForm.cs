@@ -43,7 +43,7 @@ internal sealed class MainForm : Form
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var left = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
         left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        left.RowStyles.Add(new RowStyle(SizeType.Absolute, 309));
+        left.RowStyles.Add(new RowStyle(SizeType.Absolute, 267));
         left.Controls.Add(BuildInput(), 0, 0);
         left.Controls.Add(BuildResults(), 0, 1);
         root.Controls.Add(left, 0, 0);
@@ -96,8 +96,8 @@ internal sealed class MainForm : Form
         var group = CreateGroup("Результаты расчёта", new Padding(0, 12, 0, 0));
         var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
         panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
-        panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 59));
-        panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 136));
+        panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 43));
+        panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 110));
         panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         panel.Controls.Add(formula, 0, 0);
         panel.Controls.Add(coefficients, 0, 1);
@@ -105,10 +105,10 @@ internal sealed class MainForm : Form
         comparison.ReadOnly = true;
         comparison.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         comparison.MultiSelect = false;
-        comparison.Columns.Add(CreateColumn("Модель", 38));
+        comparison.Columns.Add(CreateColumn("Модель", 40));
         comparison.Columns.Add(CreateColumn("R²", 20));
         comparison.Columns.Add(CreateColumn("Скорр. R²", 21));
-        comparison.Columns.Add(CreateColumn("RMSE", 21));
+        comparison.Columns.Add(CreateColumn("RMSE", 19));
         comparison.Columns[1].ToolTipText = "Доля разброса значений, которую описывает модель.";
         comparison.Columns[2].ToolTipText = "Критерий выбора модели с учётом числа коэффициентов. Чем выше, тем лучше.";
         comparison.Columns[3].ToolTipText = "Среднеквадратическая ошибка на исходных данных в людях.";
@@ -135,8 +135,7 @@ internal sealed class MainForm : Form
         var toggles = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty };
         AddToggle(ModelKind.Linear, "Прямая");
         AddToggle(ModelKind.Quadratic, "Парабола");
-        AddToggle(ModelKind.Cubic, "Кубическая");
-        AddToggle(ModelKind.Hyperbolic, "Гипербола");
+        AddToggle(ModelKind.Exponential, "Экспонента");
         panel.Controls.Add(toggles, 0, 1);
         panel.Controls.Add(forecast, 0, 2);
         panel.Controls.Add(plot, 0, 3);
@@ -162,7 +161,7 @@ internal sealed class MainForm : Form
             var box = new CheckBox
             {
                 Text = caption, ForeColor = FitPlot.ColorFor(kind), AutoSize = true,
-                Checked = kind != ModelKind.Hyperbolic, Enabled = false
+                Checked = true, Enabled = false
             };
             box.CheckedChanged += (_, _) => ShowSelectedFit();
             modelVisibility.Add(kind, box);
@@ -315,6 +314,10 @@ internal sealed class MainForm : Form
 
         status.ForeColor = Color.DimGray;
         status.Text = $"Наблюдений в расчёте: {observations.Count}.";
+        if (!modelVisibility[ModelKind.Exponential].Enabled)
+            status.Text = observations.Any(point => point.Population == 0)
+                ? "Для подбора экспоненты все значения должны быть больше нуля."
+                : "Экспоненциальный прогноз выходит за пределы точности расчёта.";
     }
 
     private void ShowSelectedFit()
@@ -326,23 +329,21 @@ internal sealed class MainForm : Form
         {
             ModelKind.Linear => "ŷ = a + b·t",
             ModelKind.Quadratic => "ŷ = a + b·t + c·t²",
-            ModelKind.Cubic => "ŷ = a + b·t + c·t² + d·t³",
-            ModelKind.Hyperbolic => "ŷ = a + b/x",
+            ModelKind.Exponential => "ŷ = a·exp(b·t)",
             _ => throw new ArgumentOutOfRangeException(nameof(selected))
         };
         formula.Text = $"{selected.Name} модель   {equation}";
         string values = $"a = {Format(selected.A)}    b = {Format(selected.B)}";
         coefficients.Text = selected.Kind switch
         {
-            ModelKind.Linear => values + $"\nt = x − {selected.FirstYear}",
             ModelKind.Quadratic => values + $"\nc = {Format(selected.C!.Value)}    t = x − {selected.FirstYear}",
-            ModelKind.Cubic => values + $"\nc = {Format(selected.C!.Value)}    d = {Format(selected.D!.Value)}\nt = x − {selected.FirstYear}",
-            _ => values
+            _ => values + $"\nt = x − {selected.FirstYear}"
         };
 
         Fit[] visibleFits = currentFits.Where(fit => modelVisibility[fit.Kind].Checked).ToArray();
         double estimate = selected.ForecastPopulation;
-        string population = estimate.ToString(estimate is < 0 and > -1 ? "G4" : "N0", Russian);
+        bool useCompactNumber = Math.Abs(estimate) >= 1e12 || estimate is < 0 and > -1;
+        string population = estimate.ToString(useCompactNumber ? "G4" : "N0", Russian);
         forecast.Text = $"◆  Прогноз на {selected.ForecastYear} год — около {population} чел.";
         if (estimate < 0)
             forecast.Text += "\nОтрицательная оценка модели.";
