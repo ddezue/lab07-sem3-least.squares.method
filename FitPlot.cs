@@ -8,6 +8,7 @@ internal sealed class FitPlot : Control, IMessageFilter
     private static readonly CultureInfo Russian = CultureInfo.GetCultureInfo("ru-RU");
     public static readonly Color CurveColor = Color.FromArgb(0, 120, 215);
     public static readonly Color PointColor = Color.FromArgb(166, 77, 16);
+    public static readonly Color ForecastColor = Color.FromArgb(104, 62, 146);
     private static readonly Color LabelColor = Color.FromArgb(65, 73, 81);
     private const int CurveSegments = 240;
     private const int MouseWheelMessage = 0x020A;
@@ -33,7 +34,7 @@ internal sealed class FitPlot : Control, IMessageFilter
         ResizeRedraw = true;
         SetStyle(ControlStyles.Selectable, true);
         TabStop = true;
-        AccessibleName = "График наблюдений и аппроксимации";
+        AccessibleName = "График наблюдений, аппроксимации и прогноза";
     }
 
     public void SetData(IReadOnlyList<Observation> points, Fit? model)
@@ -52,16 +53,16 @@ internal sealed class FitPlot : Control, IMessageFilter
         if (model is not null)
         {
             double firstYear = model.FirstYear;
-            double lastYear = observations.Max(point => point.Year);
-            double yearPadding = (lastYear - firstYear) * 0.035;
+            double yearSpan = model.ForecastYear - firstYear;
+            double yearPadding = yearSpan * 0.035;
             minYear = firstYear - yearPadding;
-            maxYear = lastYear + yearPadding;
+            maxYear = model.ForecastYear + yearPadding;
 
             double low = observations.Min(point => (double)point.Population);
             double high = observations.Max(point => (double)point.Population);
             for (int i = 0; i <= CurveSegments; i++)
             {
-                double prediction = model.Predict(firstYear + (lastYear - firstYear) * i / CurveSegments);
+                double prediction = model.Predict(firstYear + yearSpan * i / CurveSegments);
                 low = Math.Min(low, prediction);
                 high = Math.Max(high, prediction);
             }
@@ -256,24 +257,45 @@ internal sealed class FitPlot : Control, IMessageFilter
             area.Bottom + 21 * scale, centerTop);
         GraphicsState state = graphics.Save();
         graphics.SetClip(area);
-        double from = Math.Max(left, fit.FirstYear);
-        double to = Math.Min(left + rangeX, observations.Max(point => point.Year));
-        if (from < to)
+        Fit model = fit;
+        using var forecastPen = new Pen(ForecastColor, 2.3f * scale) { DashStyle = DashStyle.Dash };
+        DrawCurve(curvePen, model.FirstYear, model.LastYear);
+        DrawCurve(forecastPen, model.LastYear, model.ForecastYear);
+
+        void DrawCurve(Pen pen, int startYear, int endYear)
         {
+            double from = Math.Max(left, startYear);
+            double to = Math.Min(left + rangeX, endYear);
+            if (from >= to)
+                return;
+
             var curve = new PointF[CurveSegments + 1];
             for (int i = 0; i <= CurveSegments; i++)
             {
                 double year = from + (to - from) * i / CurveSegments;
-                curve[i] = new PointF(X(year), Y(fit.Predict(year)));
+                curve[i] = new PointF(X(year), Y(model.Predict(year)));
             }
-            graphics.DrawLines(curvePen, curve);
+            graphics.DrawLines(pen, curve);
         }
+
         float radius = 4 * scale;
         foreach (Observation point in observations)
         {
             graphics.FillEllipse(dotBrush, X(point.Year) - radius, Y(point.Population) - radius,
                 radius * 2, radius * 2);
         }
+
+        using var forecastBrush = new SolidBrush(ForecastColor);
+        float forecastX = X(model.ForecastYear);
+        float forecastY = Y(model.ForecastPopulation);
+        float marker = 6 * scale;
+        graphics.FillPolygon(forecastBrush,
+        [
+            new PointF(forecastX, forecastY - marker),
+            new PointF(forecastX + marker, forecastY),
+            new PointF(forecastX, forecastY + marker),
+            new PointF(forecastX - marker, forecastY)
+        ]);
 
         graphics.Restore(state);
         graphics.DrawRectangle(axisPen, area.X, area.Y, area.Width, area.Height);

@@ -18,6 +18,7 @@ internal sealed class MainForm : Form
     private readonly Label coefficients = CreateLabel("", Ink);
     private readonly Label selectionNote = CreateLabel("", Color.DimGray);
     private readonly Label curveLegend = new() { Text = "━  Аппроксимация", ForeColor = Accent, AutoSize = true };
+    private readonly Label forecast = CreateLabel("", FitPlot.ForecastColor, bold: true);
     private bool updatingInput;
     private Fit? bestFit;
 
@@ -119,8 +120,9 @@ internal sealed class MainForm : Form
     private GroupBox BuildGraph()
     {
         var group = CreateGroup("График", new Padding(12, 0, 0, 0));
-        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
+        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5 };
         panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 25));
+        panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 25));
@@ -130,7 +132,8 @@ internal sealed class MainForm : Form
         curveLegend.Margin = new Padding(15, 0, 0, 0);
         legend.Controls.Add(curveLegend);
         panel.Controls.Add(legend, 0, 0);
-        panel.Controls.Add(plot, 0, 1);
+        panel.Controls.Add(forecast, 0, 1);
+        panel.Controls.Add(plot, 0, 2);
 
         var tools = new FlowLayoutPanel
         {
@@ -143,8 +146,8 @@ internal sealed class MainForm : Form
         zoomIn.AccessibleName = "Приблизить график";
         tools.Controls.Add(zoomIn);
         tools.Controls.Add(zoomOut);
-        panel.Controls.Add(tools, 0, 2);
-        panel.Controls.Add(CreateLabel("Колесо мыши меняет масштаб. Потяните график для сдвига.", Color.DimGray), 0, 3);
+        panel.Controls.Add(tools, 0, 3);
+        panel.Controls.Add(CreateLabel("Колесо мыши меняет масштаб. Потяните график для сдвига.", Color.DimGray), 0, 4);
         group.Controls.Add(panel);
         return group;
     }
@@ -308,6 +311,11 @@ internal sealed class MainForm : Form
         };
 
         curveLegend.Text = $"━  {selected.Name} модель";
+        double estimate = selected.ForecastPopulation;
+        string population = estimate.ToString(estimate is < 0 and > -1 ? "G4" : "N0", Russian);
+        forecast.Text = $"◆  Прогноз на {selected.ForecastYear} год — около {population} чел.";
+        if (estimate < 0)
+            forecast.Text += "\nОтрицательная оценка модели.";
         plot.ShowFit(selected);
     }
 
@@ -343,6 +351,7 @@ internal sealed class MainForm : Form
         coefficients.Text = "";
         selectionNote.Text = "";
         curveLegend.Text = "━  Аппроксимация";
+        forecast.Text = "";
         comparison.Rows.Clear();
         plot.SetData([], null);
     }

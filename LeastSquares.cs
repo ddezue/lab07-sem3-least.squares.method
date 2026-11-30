@@ -10,9 +10,11 @@ internal enum ModelKind
 }
 
 internal sealed record Fit(
-    ModelKind Kind, int FirstYear, double A, double B, double? C,
+    ModelKind Kind, int FirstYear, int LastYear, int ForecastYear, double A, double B, double? C,
     double? R2, double? AdjustedR2, double Rmse, Func<double, double> Predict)
 {
+    public double ForecastPopulation => Predict(ForecastYear);
+
     public string Name => Kind switch
     {
         ModelKind.Linear => "Линейная",
@@ -26,15 +28,18 @@ internal static class LeastSquares
 {
     public static Fit[] FitModels(IReadOnlyList<Observation> observations)
     {
+        int[] recentYears = observations.Select(point => point.Year).OrderDescending().Take(2).ToArray();
+        int lastYear = recentYears[0];
+        int forecastYear = lastYear + (lastYear - recentYears[1]);
         Fit[] fits =
         [
-            FitModel(observations, ModelKind.Linear),
-            FitModel(observations, ModelKind.Hyperbolic)
+            FitModel(observations, ModelKind.Linear, lastYear, forecastYear),
+            FitModel(observations, ModelKind.Hyperbolic, lastYear, forecastYear)
         ];
 
         // Для скорректированного R² нужно больше наблюдений, чем коэффициентов.
         if (observations.Count >= 4)
-            fits = [.. fits, FitModel(observations, ModelKind.Quadratic)];
+            fits = [.. fits, FitModel(observations, ModelKind.Quadratic, lastYear, forecastYear)];
 
         return fits;
     }
@@ -53,7 +58,7 @@ internal static class LeastSquares
         return best;
     }
 
-    private static Fit FitModel(IReadOnlyList<Observation> observations, ModelKind kind)
+    private static Fit FitModel(IReadOnlyList<Observation> observations, ModelKind kind, int lastYear, int forecastYear)
     {
         int firstYear = observations.Min(point => point.Year);
         bool hyperbolic = kind == ModelKind.Hyperbolic;
@@ -109,7 +114,7 @@ internal static class LeastSquares
             ? 1 - (sse / degreesOfFreedom) / (sst / (observations.Count - 1))
             : null;
 
-        return new Fit(kind, firstYear, a, b, quadratic ? c : null, r2, adjusted,
+        return new Fit(kind, firstYear, lastYear, forecastYear, a, b, quadratic ? c : null, r2, adjusted,
             Math.Sqrt(sse / observations.Count), year => baseline + PredictChange(year));
     }
 
